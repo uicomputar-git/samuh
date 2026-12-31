@@ -1,0 +1,6 @@
+body{background:#f5f7fb}.sidebar{background:#fff;min-height:calc(100vh - 56px)}.sidebar a{display:block;padding:9px;color:#263449;text-decoration:none;border-radius:6px}.sidebar a:hover{background:#edf2ff}.card{border:0;box-shadow:0 2px 12px #172b4d12}.auth{max-width:420px;margin:3rem auto}.narrow{max-width:520px}@media(max-width:767px){.sidebar{min-height:auto}}
+.bid-pill{display:inline-block;padding:.22rem .55rem;border-radius:.45rem;font-weight:700}
+.bid-green{background:#d1e7dd!important;color:#0f5132!important;border:1px solid #0f5132}
+.bid-yellow{background:#fff3cd!important;color:#664d03!important;border:1px solid #664d03}
+.bid-red{background:#f8d7da!important;color:#842029!important;border:1px solid #842029}
+.bid-neutral{background:#e9ecef!important;color:#343a40!important;border:1px solid #6c757d}

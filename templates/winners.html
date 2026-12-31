@@ -1,0 +1,32 @@
+{% extends 'base.html' %}{% block content %}
+<h2>Winning Bids &amp; Payouts</h2>
+<p><a class="btn btn-outline-primary btn-sm" href="{{url_for('export_winners_csv')}}">Export Winning Bids &amp; Payouts CSV</a></p>
+<div class="table-responsive">
+<table class="table table-striped align-middle">
+<thead><tr>
+<th>Winner</th><th>Scheme</th><th>Bid</th><th>Winning Date</th><th>Net Payout</th><th>Approval</th><th>Distribution</th><th>Payout Status</th><th>Payout Settled Date</th><th>Action</th>
+</tr></thead>
+<tbody>
+{% for w in winners %}
+{% set payout = (w_payouts|selectattr('winning_id','equalto',w.id)|list|first) %}
+<tr>
+<td>{{w.member.user.full_name}}</td>
+<td>{{w.scheme.name}}</td>
+<td>₹{{'%.2f'|format(w.amount)}}</td>
+<td>{{w.created_at.strftime('%d-%m-%Y %I:%M %p') if w.created_at else '—'}}</td>
+<td>₹{{'%.2f'|format(w.payout_amount)}}</td>
+<td>{% if not w.approved %}<form method="post" action="{{url_for('approve_winner',wid=w.id)}}"><button class="btn btn-sm btn-success">Approve &amp; Distribute</button></form>{% else %}Approved{% endif %}</td>
+<td>{% if w.approved %}{{w.scheme.total_members}} member shares{% else %}—{% endif %}</td>
+<td>{% if payout %}<span class="badge bg-{{'success' if payout.status=='paid' else 'warning text-dark'}}">{{payout.status}}</span>{% else %}Not created{% endif %}</td>
+<td>{% if payout and payout.processed_at %}{{payout.processed_at.strftime('%d-%m-%Y %I:%M %p')}}{% else %}—{% endif %}</td>
+<td>{% if payout %}
+<form method="post" action="{{url_for('update_payout_settlement',pid=payout.id)}}" class="border rounded p-2" style="min-width:230px">
+<label class="form-label small mb-1">Settlement status</label><select name="status" class="form-select form-select-sm mb-2"><option value="pending" {{'selected' if payout.status=='pending'}}>Pending</option><option value="paid" {{'selected' if payout.status=='paid'}}>Paid</option><option value="failed" {{'selected' if payout.status=='failed'}}>Failed</option><option value="cancelled" {{'selected' if payout.status=='cancelled'}}>Cancelled</option></select>
+<label class="form-label small mb-1">Settlement date/time</label><input type="datetime-local" name="settled_at" class="form-control form-control-sm mb-2" value="{{payout.processed_at.strftime('%Y-%m-%dT%H:%M') if payout.processed_at else ''}}">
+<input name="reference" value="{{payout.reference or ''}}" placeholder="Payment reference" class="form-control form-control-sm mb-2"><button class="btn btn-sm btn-primary">Update payout</button></form>{% else %}—{% endif %}</td>
+</tr>
+{% else %}
+<tr><td colspan="10">No winning bids recorded.</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div><h2 class="mb-1">Database Backup & Restore</h2><p class="text-muted mb-0">Create manual SQLite backups, download previous copies, or restore a verified backup.</p></div>
+  <form method="post" class="m-0">
+    <input type="hidden" name="action" value="backup">
+    <button class="btn btn-primary" type="submit">Create Manual Backup</button>
+  </form>
+</div>
+<div class="alert alert-warning"><strong>Important:</strong> Restoring replaces the current application database. Before restoring, Samuh automatically creates a safety backup of the current database in the backups folder. Ask all users to stop using the app during a restore.</div>
+<div class="card p-3 mb-4">
+  <h5>Restore Database</h5>
+  <p class="text-muted">Upload a Samuh SQLite backup file (.db, .sqlite, or .sqlite3). The file is checked for SQLite integrity and required Samuh tables before restore.</p>
+  <form method="post" action="{{ url_for('restore_database_backup') }}" enctype="multipart/form-data" onsubmit="return confirm('This will replace the current Samuh database. Continue?');">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-8"><label class="form-label" for="backup_file">Backup file</label><input class="form-control" type="file" id="backup_file" name="backup_file" accept=".db,.sqlite,.sqlite3" required></div>
+      <div class="col-md-4"><button class="btn btn-danger w-100" type="submit">Restore Selected Backup</button></div>
+    </div>
+  </form>
+</div>
+<div class="card p-3">
+  <div class="d-flex justify-content-between align-items-center"><h5 class="mb-0">Backup History</h5><span class="badge text-bg-secondary">{{ backups|length }} backup(s)</span></div>
+  <p class="text-muted small mt-2">Backup files are stored in the project's <code>backups</code> folder.</p>
+  {% if backups %}
+  <div class="table-responsive"><table class="table table-striped align-middle">
+    <thead><tr><th>Backup file</th><th>Created date & time</th><th>File size</th><th>Action</th></tr></thead>
+    <tbody>{% for item in backups %}<tr>
+      <td class="text-break">{{ item.name }}</td>
+      <td>{{ item.created.strftime('%d-%b-%Y %I:%M:%S %p') }}</td>
+      <td>{{ '%.2f'|format(item.size / 1024) }} KB</td>
+      <td><a class="btn btn-sm btn-outline-primary" href="{{ url_for('download_database_backup', filename=item.name) }}">Download</a></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="text-muted mb-0">No backups found. Click Create Manual Backup to create the first backup.</p>{% endif %}
+</div>
+{% endblock %}

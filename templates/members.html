@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Membership Management</h2>
+<p class="text-muted">Administrators can change membership approval status and reset customer passwords.</p>
+<div class="table-responsive">
+<table class="table table-striped align-middle">
+<thead><tr><th>Customer</th><th>Mobile</th><th>Scheme</th><th>Status</th><th>Update Status</th><th>Reset Customer Password</th></tr></thead>
+<tbody>
+{% for m in members %}
+<tr>
+<td>{{ m.user.full_name }}</td><td>{{ m.user.mobile }}</td><td>{{ m.scheme.name }}</td>
+<td><span class="badge bg-{% if m.status=='approved' %}success{% elif m.status=='rejected' %}danger{% else %}warning text-dark{% endif %}">{{ m.status|title }}</span></td>
+<td>
+<div class="d-flex flex-wrap gap-1">
+{% if m.status != 'approved' %}<form method="post" action="{{ url_for('member_action',mid=m.id,action='approve') }}"><button class="btn btn-sm btn-success" type="submit">Approve</button></form>{% endif %}
+{% if m.status != 'pending' %}<form method="post" action="{{ url_for('member_action',mid=m.id,action='pending') }}"><button class="btn btn-sm btn-warning" type="submit">Set Pending</button></form>{% endif %}
+{% if m.status != 'rejected' %}<form method="post" action="{{ url_for('member_action',mid=m.id,action='reject') }}"><button class="btn btn-sm btn-outline-danger" type="submit">Reject</button></form>{% endif %}
+</div>
+</td>
+<td>
+<form method="post" action="{{ url_for('admin_reset_customer_password',uid=m.user.id) }}" class="d-flex flex-wrap gap-1">
+<input class="form-control form-control-sm" style="max-width:145px" type="password" name="new_password" minlength="8" placeholder="New password" required autocomplete="new-password">
+<input class="form-control form-control-sm" style="max-width:145px" type="password" name="confirm_password" minlength="8" placeholder="Confirm" required autocomplete="new-password">
+<button class="btn btn-sm btn-primary" type="submit" onclick="return confirm('Reset this customer password?')">Reset</button>
+</form>
+</td>
+</tr>
+{% else %}<tr><td colspan="6" class="text-center text-muted">No membership records found.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="alert alert-info small">Password reset requires a new password of at least 8 characters. The administrator cannot view the customer's existing password. Share the new password securely and ask the customer to change it after login.</div>
+{% endblock %}

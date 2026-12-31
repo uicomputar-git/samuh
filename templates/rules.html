@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3"><div><h2>Samuh Fund Scheme Rule Book</h2><p class="text-muted mb-0">Current scheme rules and member acknowledgement.</p></div>{% if current_user.role == 'admin' %}<span class="badge bg-primary">Admin editable</span>{% endif %}</div>
+{% if current_user.role == 'admin' %}
+<form method="post" class="card card-body mb-4"><label for="rule_content" class="form-label fw-semibold">Edit rule book</label><textarea id="rule_content" name="rule_content" class="form-control font-monospace" rows="28" maxlength="50000" required>{{ rule_content }}</textarea><div class="form-text">Changes are saved to the database and immediately visible to members. You can update these rules at any time.</div><button class="btn btn-primary mt-3" type="submit">Save Rule Book</button></form>
+{% else %}
+<div class="card card-body"><pre class="mb-0" style="white-space:pre-wrap;font-family:inherit">{{ rule_content }}</pre></div>
+{% endif %}
+{% if current_user.role == 'admin' %}<div class="card card-body"><h5>Member acknowledgement wording</h5><p class="mb-0">I confirm that I have read and understood the Samuh scheme rules and agree to follow the applicable terms and conditions.</p></div>{% endif %}
+{% endblock %}

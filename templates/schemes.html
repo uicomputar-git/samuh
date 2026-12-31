@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Available Schemes</h2>
+<div class="row g-3">
+{% for s in schemes %}
+{% set availability = scheme_availability[s.id] %}
+<div class="col-md-4">
+  <div class="card p-3 h-100">
+    <h4>{{ s.name }}</h4>
+    <p>
+      Code: {{ s.code }}<br>
+      Total scheme amount: ₹{{ '%.2f'|format(s.total_scheme_amount or (s.monthly_installment*s.duration_months)) }}<br>
+      Monthly installment: ₹{{ '%.2f'|format(s.monthly_installment) }}<br>
+      Duration: {{ s.duration_months }} months
+    </p>
+    <div class="border rounded p-2 mb-3">
+      <strong>Membership availability</strong><br>
+      Approved members: {{ availability.approved_count }} / {{ s.total_members }}<br>
+      Available seats: <strong>{{ availability.available_seats }}</strong>
+      {% if availability.is_full %}
+        <span class="badge bg-danger ms-1">Full</span>
+      {% else %}
+        <span class="badge bg-success ms-1">Open</span>
+      {% endif %}
+    </div>
+    {% if availability.is_full %}
+      <button class="btn btn-secondary" disabled>Scheme Full</button>
+    {% else %}
+      <form method="post" action="{{ url_for('join_scheme', sid=s.id) }}">
+        <button class="btn btn-primary">Join Scheme</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<p>No active schemes available.</p>
+{% endfor %}
+</div>
+{% endblock %}

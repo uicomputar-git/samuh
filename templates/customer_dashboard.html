@@ -1,0 +1,40 @@
+{% extends 'base.html' %}{% block content %}
+<h2>Customer Dashboard</h2>
+<div class="row g-3">
+{% for label,value in [('Total Installments Paid','₹%.2f'|format(paid)),('Pending Installments',installments|selectattr('status','equalto','pending')|list|length),('Overdue Installments',overdue_count),('Discount Received','₹%.2f'|format(discount))] %}
+<div class="col-md-3"><div class="card p-3"><small>{{ label }}</small><h4>{{ value }}</h4></div></div>
+{% endfor %}
+</div>
+
+<h4 class="mt-4">My Schemes</h4>
+<div class="table-responsive"><table class="table">
+<tr><th>Scheme</th><th>Total Amount</th><th>Monthly</th><th>Duration</th><th>Status</th></tr>
+{% for m in memberships %}
+<tr><td>{{m.scheme.name}}</td><td>₹{{'%.2f'|format(m.scheme.total_scheme_amount or (m.scheme.monthly_installment*m.scheme.duration_months))}}</td><td>₹{{'%.2f'|format(m.scheme.monthly_installment)}}</td><td>{{m.scheme.duration_months}} months</td><td>{{m.status}}</td></tr>
+{% else %}<tr><td colspan="5">No scheme memberships yet.</td></tr>{% endfor %}
+</table></div>
+
+<h4 class="mt-4">My Winning Bids &amp; Payouts</h4>
+<div class="table-responsive"><table class="table table-striped align-middle">
+<thead><tr><th>Scheme Name</th><th>Auction Month</th><th>Winning Bid</th><th>Winning Date</th><th>Net Payout</th><th>Payout Status</th><th>Payout Settled Date</th></tr></thead>
+<tbody>
+{% for w in winning_bids %}
+{% set payout = (winning_payouts|selectattr('winning_id','equalto',w.id)|list|first) %}
+<tr>
+<td>{{w.scheme.name}}</td>
+<td>{{w.auction.period}}</td>
+<td>₹{{'%.2f'|format(w.amount)}}</td>
+<td>{{w.created_at.strftime('%d-%m-%Y %I:%M %p') if w.created_at else '—'}}</td>
+<td>₹{{'%.2f'|format(w.payout_amount)}}</td>
+<td>{% if payout %}<span class="badge bg-{{'success' if payout.status=='paid' else 'warning text-dark'}}">{{payout.status}}</span>{% else %}Not created{% endif %}</td>
+<td>{% if payout and payout.processed_at %}{{payout.processed_at.strftime('%d-%m-%Y %I:%M %p')}}{% else %}—{% endif %}</td>
+</tr>
+{% else %}
+<tr><td colspan="7" class="text-muted">You have not won any auctions yet.</td></tr>
+{% endfor %}
+</tbody></table></div>
+
+<p class="text-muted mt-3">Auction discounts are applied only to the installment for the same month after that month's auction closes.</p>
+<h4>Recent Installments</h4>
+{% include 'installment_table.html' %}
+{% endblock %}

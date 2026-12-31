@@ -1,0 +1,12 @@
+<div class="table-responsive"><table class="table table-striped align-middle"><tr><th>Member</th><th>Scheme</th><th>Period</th><th>Installment</th><th>Discount Applied</th><th>Payable</th><th>Payment Window Ends</th><th>Payment Settled Date</th><th>Status</th><th>Action</th></tr>
+{% for i in items if items is defined %}
+{% set discount_used=discount_applied_for(i.id) %}
+{% set payable=i.amount-discount_used %}
+<tr><td>{{i.member.user.full_name}}</td><td>{{i.member.scheme.name}}</td><td>{{i.period}}</td><td>₹{{'%.2f'|format(i.amount)}}</td><td>₹{{'%.2f'|format(discount_used)}}</td><td>₹{{'%.2f'|format(payable if payable>0 else 0)}}</td><td>{% if i.payment_deadline %}{{i.payment_deadline.strftime('%d-%m-%Y %I:%M %p')}}{% else %}Awaiting auction close{% endif %}</td><td>{% if i.paid_at %}{{i.paid_at.strftime('%d-%m-%Y %I:%M %p')}}{% else %}—{% endif %}</td><td><span class="badge bg-{{'success' if i.status=='paid' else ('danger' if i.status=='overdue' else 'warning text-dark')}}">{{i.status}}</span></td><td>
+{% if current_user.role=='admin' %}
+<form method="post" action="{{url_for('update_installment_settlement',iid=i.id)}}" class="border rounded p-2" style="min-width:230px">
+<label class="form-label small mb-1">Settlement status</label><select name="status" class="form-select form-select-sm mb-2"><option value="pending" {{'selected' if i.status=='pending'}}>Pending</option><option value="paid" {{'selected' if i.status=='paid'}}>Paid</option><option value="overdue" {{'selected' if i.status=='overdue'}}>Overdue</option></select>
+<label class="form-label small mb-1">Settlement date/time</label><input type="datetime-local" name="settled_at" class="form-control form-control-sm mb-2" value="{{i.paid_at.strftime('%Y-%m-%dT%H:%M') if i.paid_at else ''}}"><button class="btn btn-sm btn-primary">Update settlement</button></form>
+{% elif i.status!='paid' and i.payment_deadline %}<form method="post" action="{{url_for('pay',iid=i.id)}}"><button class="btn btn-sm btn-success">Pay / Settle</button></form>{% elif i.status!='paid' %}<small class="text-muted">Available after auction close</small>{% endif %}
+</td></tr>
+{% endfor %}</table></div>

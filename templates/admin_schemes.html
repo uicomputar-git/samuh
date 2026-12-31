@@ -1,0 +1,37 @@
+{% extends 'base.html' %}{% block content %}
+<h2>Scheme Management</h2>
+<form method="post" class="card p-3 mb-4">
+  <h5>Create New Scheme</h5>
+  <div class="row g-2">
+    {% for name,ph,typ in [('name','Scheme name','text'),('code','Unique code','text'),('total_scheme_amount','Total scheme amount (₹)','number'),('total_members','Total members','number'),('duration_months','Duration in months','number'),('due_day','Due day (1-28)','number'),('fixed_penalty','Fixed late penalty','number'),('grace_days','Grace days','number')] %}
+    <div class="col-md-4"><input class="form-control" name="{{name}}" placeholder="{{ph}}" type="{{typ}}" step="0.01" required></div>
+    {% endfor %}
+    <div class="col-md-4"><input class="form-control" type="date" name="start_date" required></div>
+  </div>
+  <small class="text-muted mt-2">Monthly installment is calculated as Total Scheme Amount ÷ Duration. Total members must equal duration in months.</small>
+  <button class="btn btn-primary mt-3">Create Scheme</button>
+</form>
+<h4>Existing Schemes – Edit Anytime</h4>
+{% for s in schemes %}
+<div class="card p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <div><strong>{{s.name}} ({{s.code}})</strong><div class="text-muted small">₹{{'%.2f'|format(s.total_scheme_amount or (s.monthly_installment*s.duration_months))}} total · ₹{{'%.2f'|format(s.monthly_installment)}} monthly · {{s.total_members}} members · {{s.duration_months}} months · {{'Active' if s.active else 'Inactive'}}</div></div>
+    <form method="post" action="{{url_for('toggle_scheme',sid=s.id)}}"><button class="btn btn-sm btn-outline-secondary">{{'Deactivate' if s.active else 'Activate'}}</button></form>
+  </div>
+  <details><summary class="btn btn-sm btn-outline-primary">Edit Scheme Details</summary>
+    <form method="post" action="{{url_for('update_scheme',sid=s.id)}}" class="row g-2 mt-2">
+      <div class="col-md-4"><label class="form-label">Scheme name</label><input class="form-control" name="name" value="{{s.name}}" required></div>
+      <div class="col-md-4"><label class="form-label">Unique code</label><input class="form-control" name="code" value="{{s.code}}" required></div>
+      <div class="col-md-4"><label class="form-label">Total scheme amount (₹)</label><input class="form-control" type="number" min="0.01" step="0.01" name="total_scheme_amount" value="{{'%.2f'|format(s.total_scheme_amount or (s.monthly_installment*s.duration_months))}}" required></div>
+      <div class="col-md-3"><label class="form-label">Total members</label><input class="form-control" type="number" min="1" name="total_members" value="{{s.total_members}}" required></div>
+      <div class="col-md-3"><label class="form-label">Duration (months)</label><input class="form-control" type="number" min="1" name="duration_months" value="{{s.duration_months}}" required></div>
+      <div class="col-md-3"><label class="form-label">Due day (1–28)</label><input class="form-control" type="number" min="1" max="28" name="due_day" value="{{s.due_day or 5}}" required></div>
+      <div class="col-md-3"><label class="form-label">Fixed late penalty (₹)</label><input class="form-control" type="number" min="0" step="0.01" name="fixed_penalty" value="{{'%.2f'|format(s.fixed_penalty or 0)}}" required></div>
+      <div class="col-md-3"><label class="form-label">Grace days</label><input class="form-control" type="number" min="0" name="grace_days" value="{{s.grace_days or 0}}" required></div>
+      <div class="col-md-3"><label class="form-label">Start date</label><input class="form-control" type="date" name="start_date" value="{{s.start_date.isoformat()}}" required></div>
+      <div class="col-12"><div class="alert alert-warning py-2 small">Changing amount, duration, member capacity or start date may affect existing installments, auction month calculations and payout records. Review existing financial records after saving. Total members must equal duration.</div><button class="btn btn-success" onclick="return confirm('Save changes to this scheme? Please review the impact on existing records.');">Save Scheme Changes</button></div>
+    </form>
+  </details>
+</div>
+{% else %}<p class="text-muted">No schemes created yet.</p>{% endfor %}
+{% endblock %}

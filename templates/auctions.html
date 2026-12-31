@@ -1,0 +1,82 @@
+{% extends 'base.html' %}{% block content %}
+<h2>Monthly Auctions</h2>
+<div class="card p-3 mb-3">
+  <strong>Bid color guide</strong>
+  <div class="d-flex flex-wrap gap-3 mt-2">
+    <span class="bid-pill bid-green">Green: 1%–5%</span>
+    <span class="bid-pill bid-yellow">Yellow: above 5%–10%</span>
+    <span class="bid-pill bid-red">Red: above 10%</span>
+  </div>
+  <small class="text-muted mt-2">Color percentage is calculated against total scheme amount × remaining months for that auction month. The minimum bid is 1% × total scheme amount × remaining scheme months. There is no maximum bid.</small>
+</div>
+{% if current_user.role=='admin' %}
+<form class="card p-3 mb-3" method="post" action="{{url_for('open_auction')}}">
+  <h5>Open Monthly Auction</h5>
+  <div class="row g-2"><div class="col-md-5"><select class="form-select" name="scheme_id" required>{% for s in schemes %}<option value="{{s.id}}">{{s.name}}</option>{% endfor %}</select></div>
+  <div class="col-md-3"><input class="form-control" type="month" name="period" required></div>
+  <div class="col-md-4"><label class="form-label small mb-1">Bidding end date &amp; time</label><input class="form-control" type="datetime-local" name="ends_at" min="{{now_local}}"></div>
+  <div class="col-md-12"><button class="btn btn-primary">Open Auction</button></div></div>
+  <small class="text-muted mt-2">Only one auction per scheme per month. Auction can open only when all required members are approved. In the final scheme month, no bidding is required: the last member who has not won receives the full payout automatically.</small>
+</form>
+{% endif %}
+<div class="table-responsive"><table class="table table-striped align-middle">
+<thead><tr><th>Scheme</th><th>Month</th><th>Round</th><th>Status</th><th>Bidding Ends</th><th>Time Remaining</th><th>Highest Bidder</th><th>Highest Bid</th><th>{% if current_user.role=='customer' %}My Bid / Action{% else %}Action{% endif %}</th></tr></thead><tbody>
+{% for a in rounds %}
+{% set leader=leader_map.get(a.id) %}
+<tr>
+<td>{{a.scheme.name}}</td><td>{{a.period}}</td><td>{{a.round_no}}</td>
+<td><span class="badge bg-{{'success' if a.status=='open' else 'secondary'}}">{{a.status}}</span></td>
+<td>{% if a.ends_at %}{{a.ends_at.strftime('%d-%m-%Y %I:%M %p')}}{% else %}Not set{% endif %}</td>
+<td>{% if a.status=='open' and a.ends_at %}<span class="auction-countdown fw-bold" data-end="{{auction_end_iso(a)}}">Calculating…</span>{% elif a.status=='open' %}No deadline{% else %}Closed{% endif %}</td>
+<td>{% if leader %}{{leader.member.user.full_name}}{% else %}No bids yet{% endif %}</td>
+<td>{% if leader %}<span class="bid-pill {{bid_color_class(leader.amount,a.scheme,a.period)}}" style="{{bid_color_style(leader.amount,a.scheme,a.period)}}">₹{{'%.2f'|format(leader.amount)}}</span>{% else %}—{% endif %}</td>
+<td>
+{% if current_user.role=='admin' and a.status=='open' %}
+<form method="post" action="{{url_for('close_auction',aid=a.id)}}"><button class="btn btn-sm btn-warning">Close Auction</button></form>
+{% elif current_user.role=='admin' and a.status=='closed' and not a.selected_bid_id %}
+<form method="post" action="{{url_for('reopen_auction',aid=a.id)}}"><button class="btn btn-sm btn-outline-primary">Reopen Same Auction</button></form>
+{% elif current_user.role=='admin' and a.status=='closed' and a.selected_bid_id %}
+<small class="text-success">Winner and monthly discount recorded.</small>
+{% elif current_user.role=='customer' and a.status=='open' %}
+  {% set bid_limits=auction_bid_limits(a.scheme,a.period) %}
+  {% if a.scheme_id in winning_scheme_ids %}<small class="text-danger">You have already won in this scheme and cannot bid again.</small>
+  {% else %}
+  <form method="post" action="{{url_for('place_bid',aid=a.id)}}" class="d-flex gap-1">
+    <input class="form-control form-control-sm" type="number" min="{{bid_limits[0]}}" step="1" name="amount" value="{{bid_map.get(a.id).amount if bid_map.get(a.id) else ''}}" placeholder="Minimum ₹{{'%.2f'|format(bid_limits[0])}}" required>
+    <button class="btn btn-sm btn-primary">{{'Increase Bid' if bid_map.get(a.id) else 'Submit Bid'}}</button>
+  </form>
+  {% if bid_map.get(a.id) %}<small class="text-muted">Your current bid: <span class="bid-pill {{bid_color_class(bid_map.get(a.id).amount,a.scheme,a.period)}}" style="{{bid_color_style(bid_map.get(a.id).amount,a.scheme,a.period)}}">₹{{'%.2f'|format(bid_map.get(a.id).amount)}}</span></small>{% endif %}
+  <small class="text-muted d-block">Month {{bid_limits[2]}} of {{a.scheme.duration_months}} · New bids and bid updates must be at least ₹1 higher than the current highest bid and your previous bid. Enter whole rupees only; paise are not allowed.</small>
+  {% endif %}
+{% elif current_user.role=='customer' and bid_map.get(a.id) %}
+<small>Final bid: <span class="bid-pill {{bid_color_class(bid_map.get(a.id).amount,a.scheme,a.period)}}" style="{{bid_color_style(bid_map.get(a.id).amount,a.scheme,a.period)}}">₹{{'%.2f'|format(bid_map.get(a.id).amount)}}</span></small>
+{% else %}—{% endif %}
+</td></tr>
+{% else %}<tr><td colspan="9">No auction rounds available for your approved scheme memberships.</td></tr>{% endfor %}
+</tbody></table></div><script>
+(function(){
+  function updateAuctionCountdowns(){
+    document.querySelectorAll('.auction-countdown').forEach(function(el){
+      var end = new Date(el.dataset.end).getTime();
+      var diff = end - Date.now();
+      if (!Number.isFinite(end)) { el.textContent = 'Invalid deadline'; return; }
+      if (diff <= 0) {
+        el.textContent = 'Deadline passed';
+        el.classList.add('text-danger');
+        return;
+      }
+      var totalSeconds = Math.floor(diff / 1000);
+      var days = Math.floor(totalSeconds / 86400);
+      var hours = Math.floor((totalSeconds % 86400) / 3600);
+      var minutes = Math.floor((totalSeconds % 3600) / 60);
+      var seconds = totalSeconds % 60;
+      el.textContent = (days ? days + 'd ' : '') + String(hours).padStart(2,'0') + ':' +
+        String(minutes).padStart(2,'0') + ':' + String(seconds).padStart(2,'0') + ' hrs';
+      el.classList.toggle('text-danger', diff <= 3600000);
+    });
+  }
+  updateAuctionCountdowns();
+  window.setInterval(updateAuctionCountdowns, 1000);
+})();
+</script>
+{% endblock %}
