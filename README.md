@@ -106,3 +106,13 @@ Keep the `backups/` folder outside the web server's public/static directory and 
 - A member updating their own bid must increase it by at least ₹1 over their previous bid.
 - Equal or lower bids and decimal/paise bids are rejected by the server, even if browser-side validation is bypassed.
 - If the calculated minimum bid contains paise, it is rounded up to the next whole rupee.
+
+
+## Administrator share and month-two settlement
+
+- Each newly created scheme automatically reserves one approved share for the creating administrator. This share is included in `total_members` (Option A), not added on top.
+- Example: 5 total shares = 1 administrator share + 4 customer shares.
+- Month 2 has no customer bidding. The full pool (`monthly_installment * total_members`) is recorded as the administrator share payout and credited to the administrator's internal Samuh transaction ledger.
+- The ledger is an internal accounting record only; it does not transfer money to a bank/UPI account. Admin should separately verify/record any external payment in payout management.
+- Existing schemes created before this feature do not automatically gain an admin share. Before their month-two settlement, use scheme management to reserve one place within the existing capacity for the admin. If all places are already approved customer memberships, adjust membership capacity/status safely first; do not delete customer financial history.
+- The month-two administrator share settlement takes precedence over the ordinary final-month auto-winner rule for a two-month scheme.

@@ -323,10 +323,27 @@ def join_scheme(sid):
 @app.route("/installments")
 @login_required
 def installments():
-    q=Installment.query.join(SchemeMember).filter(SchemeMember.user_id==current_user.id) if current_user.role!="admin" else Installment.query
     refresh_installment_windows()
     db.session.commit()
-    return render_template("installments.html",items=q.order_by(Installment.due_date.desc()).all())
+    selected_scheme_id = request.args.get("scheme_id", type=int)
+    if current_user.role == "admin":
+        schemes = ChitFundScheme.query.order_by(ChitFundScheme.name).all()
+        q = Installment.query.join(SchemeMember)
+    else:
+        memberships = SchemeMember.query.filter_by(user_id=current_user.id, status="approved").all()
+        allowed_scheme_ids = [m.scheme_id for m in memberships]
+        schemes = ChitFundScheme.query.filter(ChitFundScheme.id.in_(allowed_scheme_ids)).order_by(ChitFundScheme.name).all() if allowed_scheme_ids else []
+        q = Installment.query.join(SchemeMember).filter(
+            SchemeMember.user_id == current_user.id,
+            SchemeMember.status == "approved"
+        )
+    if selected_scheme_id:
+        allowed_ids = {s.id for s in schemes}
+        if selected_scheme_id not in allowed_ids:
+            abort(403)
+        q = q.filter(SchemeMember.scheme_id == selected_scheme_id)
+    items = q.order_by(Installment.due_date.desc(), Installment.id.desc()).all()
+    return render_template("installments.html", items=items, schemes=schemes, selected_scheme_id=selected_scheme_id)
 @app.route("/admin/members")
 @login_required
 def admin_members():
@@ -395,7 +412,13 @@ def admin_schemes():
              fixed_penalty=money(request.form.get("fixed_penalty","50")),
              grace_days=int(request.form.get("grace_days","3")),
              start_date=date.fromisoformat(request.form["start_date"]))
-            db.session.add(s); db.session.commit(); flash("Scheme created.","success")
+            db.session.add(s)
+            db.session.flush()
+            # The administrator occupies one of the scheme's total shares.
+            admin_share = SchemeMember(user_id=current_user.id, scheme_id=s.id, status="approved")
+            db.session.add(admin_share)
+            db.session.commit()
+            flash("Scheme created. One share has been reserved for the administrator and is included in total scheme capacity.","success")
         except Exception as e: db.session.rollback(); flash("Unable to create scheme: "+str(e),"danger")
     return render_template("admin_schemes.html",schemes=ChitFundScheme.query.all())
 @app.route("/admin/scheme/<int:sid>/update",methods=["POST"])
@@ -429,6 +452,17 @@ def update_scheme(sid):
         s.monthly_installment=money(total_scheme_amount / Decimal(duration_months))
         s.due_day=due_day; s.fixed_penalty=fixed_penalty; s.grace_days=grace_days
         s.start_date=start_date
+        admin_share = SchemeMember.query.filter_by(scheme_id=s.id, user_id=current_user.id).first()
+        if not admin_share:
+            approved_now = SchemeMember.query.filter_by(scheme_id=s.id, status="approved").count()
+            if approved_now >= total_members:
+                raise ValueError("Reserve one place within total member capacity for the administrator share before saving this scheme.")
+            db.session.add(SchemeMember(user_id=current_user.id, scheme_id=s.id, status="approved"))
+        elif admin_share.status != "approved":
+            admin_share.status = "approved"
+        approved_after = SchemeMember.query.filter_by(scheme_id=s.id, status="approved").count()
+        if approved_after > total_members:
+            raise ValueError("Total member capacity must include the administrator's one share and all approved customer shares.")
         db.session.commit()
         flash("Scheme updated successfully. Please review existing installments and auction records if financial terms changed.", "success")
     except Exception as e:
@@ -562,6 +596,48 @@ def open_auction():
         flash(f"Cannot start auction: {scheme.name} requires exactly {scheme.total_members} approved members; currently {len(approved)} are approved.","danger")
     elif AuctionRound.query.filter_by(scheme_id=sid,period=period).first():
         flash(f"An auction already exists for {scheme.name} in {period}. Only one auction is allowed per scheme per month.","warning")
+    elif month_no == 2:
+        # Month 2 is reserved for the administrator's included share. No customer
+        # bidding takes place; the full monthly pool is allocated to the admin.
+        admin_share = SchemeMember.query.filter_by(
+            scheme_id=sid, user_id=current_user.id, status="approved"
+        ).first()
+        if not admin_share:
+            flash("This scheme does not have an approved administrator share. For existing schemes, reserve one place within total capacity for the admin before proceeding.","danger")
+        elif WinningBid.query.filter_by(member_id=admin_share.id, scheme_id=sid).first():
+            flash("The administrator share has already received its scheme payout.","warning")
+        else:
+            try:
+                due=date(year,month,min(scheme.due_day,28))
+                for approved_member in approved:
+                    if not Installment.query.filter_by(member_id=approved_member.id,period=period).first():
+                        db.session.add(Installment(member_id=approved_member.id,period=period,amount=scheme.monthly_installment,due_date=due))
+                auction=AuctionRound(scheme_id=sid,period=period,round_no=1,status="closed",opened_at=datetime.utcnow(),closed_at=datetime.utcnow())
+                db.session.add(auction)
+                db.session.flush()
+                admin_bid=Bid(auction_id=auction.id,member_id=admin_share.id,amount=Decimal("0.00"),status="selected")
+                db.session.add(admin_bid)
+                db.session.flush()
+                auction.selected_bid_id=admin_bid.id
+                gross=money(scheme.monthly_installment*scheme.total_members)
+                winner=WinningBid(member_id=admin_share.id,scheme_id=sid,auction_id=auction.id,bid_id=admin_bid.id,amount=Decimal("0.00"),payout_amount=gross,approved=True)
+                db.session.add(winner)
+                db.session.flush()
+                db.session.add(Payout(
+                    winning_id=winner.id, amount=gross, status="paid",
+                    reference="Internal administrator share ledger credit",
+                    processed_at=datetime.utcnow()
+                ))
+                db.session.add(TransactionLedger(
+                    user_id=current_user.id, member_id=admin_share.id,
+                    entry_type="admin_share_payout", amount=gross,
+                    description=f"Month 2 administrator share payout allocation for {scheme.name} ({period})"
+                ))
+                db.session.commit()
+                flash(f"Month 2: bidding was skipped. Full scheme pool ₹{gross} has been credited to the administrator's internal Samuh ledger for the admin share. Record external payment separately if money is transferred.","success")
+            except Exception as e:
+                db.session.rollback()
+                flash(f"Administrator share settlement failed: {e}","danger")
     elif month_no == scheme.duration_months:
         # Final month has no auction: the only member who has not won receives
         # the full monthly pool as their payout.
@@ -670,24 +746,23 @@ def place_bid(aid):
             highest_other_bid=Bid.query.filter(
                 Bid.auction_id==aid, Bid.status=="valid", Bid.member_id!=m.id
             ).order_by(Bid.amount.desc(),Bid.created_at.asc(),Bid.id.asc()).first()
+            # A bidder may correct their own mistaken bid upward OR downward.
+            # The corrected amount only needs to satisfy the scheme minimum and
+            # remain at least ₹1 above the highest competing member's bid.
             required_amount=minimum
             if highest_other_bid:
                 required_amount=max(required_amount, money(highest_other_bid.amount + Decimal("1")))
-            if existing:
-                required_amount=max(required_amount, money(existing.amount + Decimal("1")))
-            if amount<minimum:
-                flash(f"Minimum bid for {a.period} is ₹{minimum}.","danger")
-            elif amount<required_amount:
-                flash(f"Bid must be at least ₹{required_amount:.0f}. Same or lower bids are not allowed; increase by at least ₹1. Whole rupee bids only; paise are not allowed.","danger")
+            if amount<required_amount:
+                flash(f"Bid must be at least ₹{required_amount:.0f}. It must meet the scheme minimum and stay at least ₹1 above the highest competing bid. You may decrease your own previous bid if it remains above this amount. Whole rupee bids only; paise are not allowed.","danger")
             else:
                 if existing:
                     existing.amount=amount
                     existing.updated_at=datetime.utcnow()
                     existing.status="valid"
-                    message="Your bid has been increased successfully. You may increase it again until the auction closes."
+                    message="Your bid has been updated successfully. You may update it again any number of times while the auction remains open and before its deadline."
                 else:
                     db.session.add(Bid(auction_id=aid,member_id=m.id,amount=amount,status="valid"))
-                    message="Your bid has been submitted successfully. Any subsequent bid must be higher."
+                    message="Your bid has been submitted successfully. You may update it any number of times while the auction remains open and before its deadline; each update must be higher."
                 db.session.commit()
                 flash(message,"success")
         except (ValueError, InvalidOperation) as exc:
@@ -1042,6 +1117,18 @@ Scheme Name: ______________________________
 Date: _____________________________________
 Signature: _________________________________
 Administrator Signature: ____________________
+
+
+12. ADMINISTRATOR SHARE AND SECOND-MONTH SETTLEMENT
+1. Every scheme includes exactly one administrator share within the total member capacity; it is not an additional share.
+2. Example: a scheme with 5 total shares consists of 1 administrator share and 4 customer shares.
+3. The administrator share is automatically approved when the administrator creates the scheme.
+4. The administrator share is included in monthly installment generation and scheme pool calculations.
+5. No bidding or auction will be conducted in the second month.
+6. In the second month, the full monthly scheme pool (Monthly Installment × Total Scheme Shares) is allocated to the administrator share.
+7. The second-month administrator payout is recorded in the administrator's internal Samuh ledger and in Winning Bids & Payouts. External money transfer is not performed by this ledger entry.
+8. The administrator share does not participate in customer bidding.
+9. Existing schemes must reserve one place within their current total capacity for the administrator before the second-month settlement can be processed.
 """
 
 @app.route("/rules", methods=["GET", "POST"])
