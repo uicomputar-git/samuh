@@ -43,10 +43,10 @@
   {% else %}
   <form method="post" action="{{url_for('place_bid',aid=a.id)}}" class="d-flex gap-1">
     <input class="form-control form-control-sm" type="number" min="{{bid_limits[0]}}" step="1" name="amount" value="{{bid_map.get(a.id).amount if bid_map.get(a.id) else ''}}" placeholder="Minimum ₹{{'%.2f'|format(bid_limits[0])}}" required>
-    <button class="btn btn-sm btn-primary">{{'Increase Bid' if bid_map.get(a.id) else 'Submit Bid'}}</button>
+    <button class="btn btn-sm btn-primary">{{'Update My Bid' if bid_map.get(a.id) else 'Submit Bid'}}</button>
   </form>
   {% if bid_map.get(a.id) %}<small class="text-muted">Your current bid: <span class="bid-pill {{bid_color_class(bid_map.get(a.id).amount,a.scheme,a.period)}}" style="{{bid_color_style(bid_map.get(a.id).amount,a.scheme,a.period)}}">₹{{'%.2f'|format(bid_map.get(a.id).amount)}}</span></small>{% endif %}
-  <small class="text-muted d-block">Month {{bid_limits[2]}} of {{a.scheme.duration_months}} · New bids and bid updates must be at least ₹1 higher than the current highest bid and your previous bid. Enter whole rupees only; paise are not allowed.</small>
+  <small class="text-muted d-block">Month {{bid_limits[2]}} of {{a.scheme.duration_months}} · You can correct your own bid up or down any number of times while the auction is open. Your corrected bid must still meet the scheme minimum and be at least ₹1 higher than the highest competing bid. Enter whole rupees only; paise are not allowed.</small>
   {% endif %}
 {% elif current_user.role=='customer' and bid_map.get(a.id) %}
 <small>Final bid: <span class="bid-pill {{bid_color_class(bid_map.get(a.id).amount,a.scheme,a.period)}}" style="{{bid_color_style(bid_map.get(a.id).amount,a.scheme,a.period)}}">₹{{'%.2f'|format(bid_map.get(a.id).amount)}}</span></small>
