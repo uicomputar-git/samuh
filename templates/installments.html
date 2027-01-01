@@ -1,1 +1,22 @@
-{% extends 'base.html' %}{% block content %}<h2>Monthly Installments</h2>{% set items=items %}{% include 'installment_table.html' %}{% endblock %}
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h2 class="mb-0">Installments / Collections</h2>
+</div>
+<form method="get" action="{{ url_for('installments') }}" class="card card-body mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label for="scheme_id" class="form-label">Filter by scheme</label>
+      <select class="form-select" id="scheme_id" name="scheme_id">
+        <option value="">All schemes</option>
+        {% for scheme in schemes %}
+        <option value="{{ scheme.id }}" {% if selected_scheme_id == scheme.id %}selected{% endif %}>{{ scheme.name }} ({{ scheme.code }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-primary">Apply Filter</button></div>
+    <div class="col-auto"><a class="btn btn-outline-secondary" href="{{ url_for('installments') }}">Clear</a></div>
+  </div>
+</form>
+{% include 'installment_table.html' %}
+{% endblock %}
